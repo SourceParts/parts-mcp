@@ -680,6 +680,7 @@ def _create_success_html(callback_url: str) -> str:
     from fastmcp.utilities.ui import BASE_STYLES, BUTTON_STYLES
 
     callback_url_escaped = html_module.escape(callback_url, quote=True)
+    callback_url_js = json.dumps(callback_url).replace("</", "<\\/")
 
     # Allow inline script for the JS redirect. The callback URL is localhost-only
     # and was received from Auth0 over HTTPS, so the XSS risk is negligible here.
@@ -700,7 +701,7 @@ def _create_success_html(callback_url: str) -> str:
     <meta http-equiv="Content-Security-Policy" content="{html_module.escape(csp, quote=True)}">
     <meta http-equiv="refresh" content="1;url={callback_url_escaped}">
     <title>Authentication Successful — Source Parts</title>
-    <script>window.location.replace("{callback_url_escaped}");</script>
+    <script>window.location.replace({callback_url_js});</script>
     <style>
         {BASE_STYLES}
         {BUTTON_STYLES}
