@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from types import SimpleNamespace
 from urllib.parse import parse_qs, urlparse
 
 import pytest
@@ -174,3 +175,22 @@ async def test_dcr_rejects_unknown_scopes(proxy):
 
     assert status == 400
     assert body["error"] == "invalid_client_metadata"
+
+
+@pytest.mark.asyncio
+async def test_consent_page_renders_for_registered_client(proxy):
+    status, registration = await _register(proxy, {"client_name": "kimi-code (parts)"})
+    assert status == 201
+
+    response = await _authorize(proxy, registration["client_id"], "openid profile email offline_access")
+    assert response.status_code == 302
+    txn_id = parse_qs(urlparse(response.headers["location"]).query)["txn_id"][0]
+
+    request = _make_request("GET", "/consent", query=f"txn_id={txn_id}")
+    request.scope["app"] = SimpleNamespace(state=SimpleNamespace(fastmcp_server=None))
+    consent = await proxy._handle_consent(request)
+
+    assert consent.status_code == 200
+    body = consent.body.decode()
+    assert "Source Parts" in body
+    assert "kimi-code (parts)" in body

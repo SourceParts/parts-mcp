@@ -1974,7 +1974,7 @@ requires-dist = [
     { name = "cryptography", marker = "extra == 'hosted'", specifier = ">=42.0.0" },
     { name = "defusedxml", specifier = ">=0.7.0" },
     { name = "diskcache", specifier = ">=5.0.0" },
-    { name = "fastmcp", specifier = ">=3.2.1" },
+    { name = "fastmcp", specifier = ">=3.2.1,<4.2" },
     { name = "httpx", specifier = ">=0.25.0" },
     { name = "keyring", specifier = ">=24.0" },
     { name = "mcp", extras = ["cli"], specifier = ">=1.0.0" },
