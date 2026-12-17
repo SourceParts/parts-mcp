@@ -30,6 +30,7 @@ from cryptography.hazmat.primitives.serialization import (
     load_pem_private_key,
 )
 from fastmcp.server.auth.oidc_proxy import OIDCProxy
+from mcp.shared.auth import OAuthClientInformationFull
 
 logger = logging.getLogger(__name__)
 
@@ -361,11 +362,15 @@ def _create_consent_html(
 class SourcePartsOIDCProxy(OIDCProxy):
     """OIDCProxy subclass that uses RS256 JWT signing and passes valid_scopes.
 
-    Fixes three issues with the base OIDCProxy:
+    Fixes four issues with the base OIDCProxy:
     1. OIDCProxy.__init__ does not pass valid_scopes to OAuthProxy, so DCR
        registrations with custom scopes (like "claudeai") may be rejected.
-    2. FastMCP's JWTIssuer uses HS256, but Claude.ai needs RS256 + JWKS.
-    3. OAuth metadata is missing jwks_uri, which Claude.ai needs.
+    2. OAuthProxy registers DCR clients with required_scopes (or their requested
+       subset) rather than valid_scopes, causing /authorize to reject scopes
+       advertised in scopes_supported (such as "offline_access") with
+       "Client was not registered with scope ...".
+    3. FastMCP's JWTIssuer uses HS256, but Claude.ai needs RS256 + JWKS.
+    4. OAuth metadata is missing jwks_uri, which Claude.ai needs.
     """
 
     def __init__(
@@ -380,12 +385,34 @@ class SourcePartsOIDCProxy(OIDCProxy):
         self._access_token_ttl = access_token_ttl
         super().__init__(**kwargs)
 
-        # OIDCProxy doesn't pass valid_scopes to OAuthProxy, so
-        # client_registration_options falls back to required_scopes only.
-        # Patch it after init so the /.well-known endpoints advertise all
-        # scopes and DCR accepts them.
         if valid_scopes and self.client_registration_options:
             self.client_registration_options.valid_scopes = valid_scopes
+            self._default_scope_str = " ".join(
+                dict.fromkeys([*(self.required_scopes or []), *valid_scopes])
+            )
+
+    def _with_valid_scopes(
+        self, client_info: OAuthClientInformationFull
+    ) -> OAuthClientInformationFull:
+        valid_scopes = (
+            self.client_registration_options.valid_scopes
+            if self.client_registration_options
+            else None
+        )
+        if valid_scopes:
+            requested = client_info.scope.split() if client_info.scope else []
+            merged = list(dict.fromkeys([*requested, *valid_scopes]))
+            client_info.scope = " ".join(merged)
+        return client_info
+
+    async def get_client(self, client_id: str) -> OAuthClientInformationFull | None:
+        client = await super().get_client(client_id)
+        if client is None:
+            return None
+        return self._with_valid_scopes(client)
+
+    async def register_client(self, client_info: OAuthClientInformationFull) -> None:
+        await super().register_client(self._with_valid_scopes(client_info))
 
     def set_mcp_path(self, mcp_path: str | None) -> None:
         """Override to create RS256JWTIssuer instead of HS256 JWTIssuer."""
