@@ -56,7 +56,7 @@ pip install -e .
 
 ### Requirements
 
-- Python 3.10+
+- Python 3.11+
 - Source Parts API key ([get one here](https://source.parts/docs/api))
 
 ## Configuration

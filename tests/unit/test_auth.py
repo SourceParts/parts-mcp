@@ -194,3 +194,7 @@ async def test_consent_page_renders_for_registered_client(proxy):
     body = consent.body.decode()
     assert "Source Parts" in body
     assert "kimi-code (parts)" in body
+    assert 'name="txn_id"' in body
+    assert 'name="csrf_token"' in body
+    assert 'name="action" value="approve"' in body
+    assert 'name="action" value="deny"' in body

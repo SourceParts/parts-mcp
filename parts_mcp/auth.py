@@ -29,6 +29,7 @@ from cryptography.hazmat.primitives.serialization import (
     PublicFormat,
     load_pem_private_key,
 )
+from fastmcp.server.auth.oauth_proxy import consent as _consent
 from fastmcp.server.auth.oidc_proxy import OIDCProxy
 from mcp.shared.auth import OAuthClientInformationFull
 
@@ -359,6 +360,18 @@ def _create_consent_html(
     )
 
 
+def _create_branded_consent_html(**kwargs: Any) -> str:
+    """Render the branded consent page inside fastmcp's own consent flow.
+
+    ConsentMixin calls the module-level create_consent_html, so only the
+    presentation is replaced here; its CSRF and cookie handling stay upstream.
+    """
+    kwargs.pop("title", None)
+    kwargs.pop("is_cimd_client", None)
+    kwargs.pop("cimd_domain", None)
+    return _create_consent_html(**kwargs)
+
+
 class SourcePartsOIDCProxy(OIDCProxy):
     """OIDCProxy subclass that uses RS256 JWT signing and passes valid_scopes.
 
@@ -390,6 +403,8 @@ class SourcePartsOIDCProxy(OIDCProxy):
             self._default_scope_str = " ".join(
                 dict.fromkeys([*(self.required_scopes or []), *valid_scopes])
             )
+
+        _consent.create_consent_html = _create_branded_consent_html
 
     def _with_valid_scopes(
         self, client_info: OAuthClientInformationFull
@@ -484,104 +499,6 @@ class SourcePartsOIDCProxy(OIDCProxy):
             else:
                 patched.append(route)
         return patched
-
-    async def _show_consent_page(self, request):
-        """Override to use Source Parts branded consent page."""
-        import secrets as secrets_module
-
-        from fastmcp.server.server import FastMCP
-        from fastmcp.utilities.ui import create_secure_html_response
-
-        txn_id = request.query_params.get("txn_id")
-        if not txn_id:
-            return create_secure_html_response(
-                _create_branded_error_html(
-                    error_title="Invalid Request",
-                    error_message="Invalid or expired transaction. Please try authenticating again.",
-                ),
-                status_code=400,
-            )
-
-        txn_model = await self._transaction_store.get(key=txn_id)
-        if not txn_model:
-            return create_secure_html_response(
-                _create_branded_error_html(
-                    error_title="Session Expired",
-                    error_message="Invalid or expired transaction. Please try authenticating again.",
-                ),
-                status_code=400,
-            )
-
-        txn = txn_model.model_dump()
-        client_key = self._make_client_key(txn["client_id"], txn["client_redirect_uri"])
-
-        approved = set(self._decode_list_cookie(request, "MCP_APPROVED_CLIENTS"))
-        denied = set(self._decode_list_cookie(request, "MCP_DENIED_CLIENTS"))
-
-        if client_key in approved:
-            from starlette.responses import RedirectResponse
-            upstream_url = self._build_upstream_authorize_url(txn_id, txn)
-            return RedirectResponse(url=upstream_url, status_code=302)
-
-        if client_key in denied:
-            from urllib.parse import urlencode
-
-            from starlette.responses import RedirectResponse
-            callback_params = {
-                "error": "access_denied",
-                "state": txn.get("client_state") or "",
-            }
-            sep = "&" if "?" in txn["client_redirect_uri"] else "?"
-            return RedirectResponse(
-                url=f"{txn['client_redirect_uri']}{sep}{urlencode(callback_params)}",
-                status_code=302,
-            )
-
-        # Need consent: issue CSRF token and show HTML
-        csrf_token = secrets_module.token_urlsafe(32)
-        csrf_expires_at = time.time() + 15 * 60
-
-        txn_model.csrf_token = csrf_token
-        txn_model.csrf_expires_at = csrf_expires_at
-        await self._transaction_store.put(key=txn_id, value=txn_model, ttl=15 * 60)
-
-        txn["csrf_token"] = csrf_token
-        txn["csrf_expires_at"] = csrf_expires_at
-
-        client = await self.get_client(txn["client_id"])
-        client_name = getattr(client, "client_name", None) if client else None
-
-        fastmcp = getattr(request.app.state, "fastmcp_server", None)
-        if isinstance(fastmcp, FastMCP):
-            server_name = fastmcp.name
-            icons = fastmcp.icons
-            server_icon_url = icons[0].src if icons else None
-            server_website_url = fastmcp.website_url
-        else:
-            server_name = None
-            server_icon_url = None
-            server_website_url = None
-
-        html = _create_consent_html(
-            client_id=txn["client_id"],
-            redirect_uri=txn["client_redirect_uri"],
-            scopes=txn.get("scopes") or [],
-            txn_id=txn_id,
-            csrf_token=csrf_token,
-            client_name=client_name,
-            server_name=server_name,
-            server_icon_url=server_icon_url,
-            server_website_url=server_website_url,
-            csp_policy=self._consent_csp_policy,
-        )
-        response = create_secure_html_response(html)
-        self._set_list_cookie(
-            response,
-            "MCP_CONSENT_STATE",
-            self._encode_list_cookie([csrf_token]),
-            max_age=15 * 60,
-        )
-        return response
 
     async def _submit_consent(self, request):
         """Override to return a graceful 'already authorized' response on retried POSTs.
