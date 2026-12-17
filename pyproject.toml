@@ -67,6 +67,7 @@ hosted = [
     "starlette>=0.37.0",
     "py-key-value-aio[redis]>=0.1.0",
     "cryptography>=42.0.0",
+    "authlib>=1.9.1",
 ]
 dev = [
     "pytest>=7.0.0",
