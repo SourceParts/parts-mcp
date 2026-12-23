@@ -2,7 +2,7 @@
 Render pipeline MCP tools.
 
 Provides trigger_part_render and check_render_status for the headless
-Blender render pipeline. All renders are parametric — no LCSC assets.
+Blender render pipeline. All renders are parametric — no external vendor assets.
 """
 import logging
 from typing import Any

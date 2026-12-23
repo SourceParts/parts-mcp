@@ -32,10 +32,9 @@ def register_sourcing_tools(mcp: FastMCP) -> None:
         """Get Source Parts catalog pricing for a part at a quantity.
 
         Single-source: prices come from the Source Parts catalog only.
-        Per-supplier comparison (DigiKey, Mouser, …) is NOT supported — a
-        `suppliers` list is acknowledged with a warning, never silently
-        honored. `best_price` is therefore the catalog price at the best
-        applicable quantity break, not a cross-supplier minimum.
+        Per-vendor comparison is NOT supported — a `suppliers` list is acknowledged
+        with a warning, never silently honored. `best_price` is therefore the
+        catalog price at the best applicable quantity break, not a cross-vendor minimum.
 
         Refuses to price fuzzy matches: if the catalog's closest hit is not
         an exact (normalized) match for `part_number`, the response is

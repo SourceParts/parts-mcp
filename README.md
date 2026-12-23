@@ -30,6 +30,47 @@ Parts MCP enables AI assistants to search for electronic components, compare pri
 - **KiCad CLI Integration**: Generate BOMs directly from schematics
 - **Local Caching**: Fast responses with intelligent caching
 
+## Parallel PCB requests
+
+Use `pcb_fab_quote` to preview supply chains X through Z. Only authenticated
+super admins see the underlying route identities. Internal factories use A
+through D and component vendors use 0 through 3; these namespaces are separate.
+Choose `supply_chains` for the same quantity from each or `allocations` for a
+mix of splits and redundant builds. Allocation quantities apply to every
+underlying route in the selected supply chain.
+
+```json
+{
+  "allocations": {"X": 6, "Y": 4, "Z": 10},
+  "layers": 8, "width_mm": 50, "height_mm": 50,
+  "thickness_mm": 1.6, "min_trace_mm": 0.1016, "min_hole_mm": 0.2,
+  "finish": "ENIG", "color": "green", "copper_oz": 1, "live": false,
+  "budgets": {"USD": 350, "CNY": 2400}, "rush": ["Y"],
+  "start_date": "2027-01-29", "need_by": "2027-02-15",
+  "build_days": {"X": 6, "Y": 5}, "transit_days": 4
+}
+```
+
+This example requests 30 boards across five underlying routes. Set `live` to
+true only if the selected supply chains may receive the board specifications.
+No files are sent. Model estimates and calculator offers are separate. A rush
+selection uses the fastest expedited offer when available. Amounts exclude
+shipping and tax.
+The budget check is unknown if any fee or corresponding currency cap is
+missing, unless a known subtotal already exceeds its cap.
+
+Dates assume calendar days starting at production approval in China.
+The planner buffers production for published 2027 Chinese holidays and
+provisional closures, then adds the transit days supplied. Check factory
+cutoffs, courier availability and backlog before committing to a date.
+`quantity_by_target` counts only paths projected to arrive by the target.
+
+Use `quote_fabrication` with the project ID, board specifications, the same
+allocations, rush choices, optional need_by and a unique `request_key`.
+That queues independent internal requests. It makes no purchase.
+Reuse the key on retries and use a new key for a different build.
+Pass the batch job ID to `check_manufacturing_status` to see each path.
+
 ## Installation
 
 ### Quick Start (Recommended)

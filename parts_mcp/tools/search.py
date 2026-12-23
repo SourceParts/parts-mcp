@@ -92,8 +92,8 @@ def register_search_tools(mcp: FastMCP) -> None:
             if results.get('sync_status'):
                 formatted_results['sync_status'] = results['sync_status']
                 formatted_results['message'] = (
-                    "No results in local database. External supplier search triggered — "
-                    "results from LCSC, Digikey, and Mouser typically appear within 5-15 seconds. "
+                    "No results in local database. External vendor search triggered — "
+                    "results typically appear within 5-15 seconds. "
                     "Retry the search shortly."
                 )
 

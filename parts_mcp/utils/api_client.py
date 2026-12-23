@@ -1232,6 +1232,10 @@ class SourcePartsClient:
     # Fabrication Endpoints
     # =========================================================================
 
+    def create_fab_batch(self, params: dict[str, Any]) -> dict[str, Any]:
+        """Submit an atomic group of internal fabrication requests."""
+        return self._make_request("POST", "/manufacturing/fab/batches", json_data=params)
+
     def create_fab_order(
         self,
         file_data: bytes | None = None,

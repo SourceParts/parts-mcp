@@ -16,31 +16,24 @@ def register_supplier_resources(mcp: FastMCP) -> None:
         mcp: The FastMCP server instance
     """
 
-    @mcp.resource("suppliers://list")
-    async def list_suppliers() -> dict[str, Any]:
-        """List available electronic component suppliers through Source Parts API."""
+    @mcp.resource("vendors://list")
+    async def list_vendors() -> dict[str, Any]:
+        """List component vendors available through Source Parts API."""
         return {
             "api": "Source Parts API",
-            "description": "Unified API for searching electronic components across multiple suppliers",
+            "description": "Unified API for searching electronic components across multiple vendors",
             "capabilities": [
-                "Multi-supplier search",
+                "Multi-vendor search",
                 "Real-time pricing",
                 "Stock availability",
                 "Datasheet access",
                 "Parametric search"
             ],
-            "supported_suppliers": [
-                "Digi-Key",
-                "Mouser",
-                "Arrow",
-                "Newark",
-                "RS Components",
-                "And many more..."
-            ]
+            "vendors": ["0", "1", "2", "3"]
         }
 
-    @mcp.resource("suppliers://capabilities")
-    async def supplier_capabilities() -> dict[str, Any]:
+    @mcp.resource("vendors://capabilities")
+    async def vendor_capabilities() -> dict[str, Any]:
         """Get capabilities provided by Source Parts API."""
         return {
             "search_features": {

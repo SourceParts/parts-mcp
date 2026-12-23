@@ -91,32 +91,36 @@ def register_manufacturing_tools(mcp: FastMCP, local_mode: bool = True) -> None:
         via_in_pad: bool = False,
         castellated: bool = False,
         min_trace_mm: float | None = None,
-        vendors: list[str] | None = None,
+        supply_chains: list[str] | None = None,
+        min_hole_mm: float | None = None,
+        live: bool = False,
+        allocations: dict[str, int] | None = None,
+        rush: list[str] | None = None,
+        budgets: dict[str, float] | None = None,
+        start_date: str | None = None,
+        need_by: str | None = None,
+        transit_days: int | None = None,
+        build_days: dict[str, int] | None = None,
     ) -> dict[str, Any]:
-        """Instant cross-vendor PCB fab quote with a cost-driver breakdown and
-        ranked cost-optimization tips (JLCPCB, PCBWay).
+        """Compare fabrication supply chains or plan independent parallel builds.
 
-        Replicates the vendors' price calculators so you can optimize board cost
-        from the start — see exactly what each feature (layers, ENIG, 2oz copper,
-        castellated edges, soldermask color, fine traces) adds, and what to change
-        to save money. Board fee only (excludes shipping + tariffs).
-
-        Args:
-            layers: Copper layer count (1, 2, 4, 6, 8 …).
-            width_mm, height_mm: Board dimensions in mm.
-            qty: Number of boards.
-            finish: Surface finish — HASL, HASL_leadfree, ENIG, OSP, …
-            color: Soldermask color (green is cheapest/fastest).
-            copper_oz: Outer copper weight (1 or 2).
-            thickness_mm: Board thickness in mm.
-            via_in_pad: Resin-filled / capped via-in-pad.
-            castellated: Castellated (half-plated) edges.
-            min_trace_mm: Min trace/space in mm (e.g. 0.0889 = 3.5mil); finer can surcharge.
-            vendors: Restrict to these vendor slugs (default all, e.g. ["jlcpcb", "pcbway"]).
-
-        Returns:
-            Per-vendor quotes (total, unit, breakdown, optimizations) + cheapest_vendor.
+        supply_chains selects X through Z for equal quantities. Omit for default
+        models. Alternatively allocations maps supply-chain letters to independent
+        positive quantities (e.g. X=6, Y=4, Z=10). Quantities apply to every
+        underlying route in each selected supply chain and replace qty and
+        supply_chains. Internal factories use A through D and component vendors
+        use 0 through 3; those namespaces are separate from fabrication supply
+        chains. rush lists paths needing expedited service. budgets maps USD or
+        CNY to board-fee caps. start_date and need_by are ISO dates. transit_days
+        is an assumed calendar duration. build_days supplies missing estimates by
+        supply-chain letter. Geometry is in mm and copper_oz is outer copper weight.
+        live defaults to preview. Only enable live if sharing board parameters
+        with explicitly selected calculators is authorized. No files or orders
+        are sent. Timing includes provisional holiday holds and excludes approval
+        time.
         """
+        if live and not (supply_chains or allocations):
+            return {"success": False, "error": "Select supply chains explicitly."}
         try:
             client = get_client()
             params: dict[str, Any] = {
@@ -127,14 +131,24 @@ def register_manufacturing_tools(mcp: FastMCP, local_mode: bool = True) -> None:
             }
             if min_trace_mm is not None:
                 params["min_trace_mm"] = min_trace_mm
-            if vendors:
-                params["vendors"] = vendors
+            if min_hole_mm is not None:
+                params["min_hole_mm"] = min_hole_mm
+            if live:
+                params["live"] = True
+            if supply_chains:
+                params["supply_chains"] = supply_chains
+            for key, value in (("allocations", allocations), ("rush", rush), ("budgets", budgets),
+                               ("start_date", start_date), ("need_by", need_by),
+                               ("transit_days", transit_days), ("build_days", build_days)):
+                if value is not None:
+                    params[key] = value
             result = client.get_fab_quote(params)
-            data = result.get("data", result) if isinstance(result, dict) else result
-            return {"success": True, **(data if isinstance(data, dict) else {"result": data})}
-        except SourcePartsAPIError as e:
-            logger.error(f"Fab quote failed: {e}")
-            return {"success": False, "error": f"Fab quote failed: {e}"}
+            data = result.get("data", result) if isinstance(result, dict) else None
+            if not isinstance(data, dict) or "supply_chains" not in data:
+                return {"success": False, "error": "Supply-chain privacy support required on the API."}
+            return {"success": True, **data}
+        except SourcePartsAPIError:
+            return {"success": False, "error": "Cannot quote these fabrication options."}
 
     @mcp.tool()
     @with_user_context
@@ -367,6 +381,10 @@ def register_manufacturing_tools(mcp: FastMCP, local_mode: bool = True) -> None:
         surface_finish: str = "HASL",
         color: str = "green",
         priority: str = "normal",
+        allocations: dict[str, int] | None = None,
+        rush: list[str] | None = None,
+        request_key: str | None = None,
+        need_by: str | None = None,
     ) -> dict[str, Any]:
         """Get a fabrication quote for a project.
 
@@ -383,10 +401,28 @@ def register_manufacturing_tools(mcp: FastMCP, local_mode: bool = True) -> None:
             priority: Priority level (low, normal, high)
 
         Returns:
-            Quote result with job_id for tracking
+            Quote result with job_id for tracking. With allocations, queue a batch
+            of internal requests, never supplier purchases. allocations replaces
+            quantity with independent supply-chain quantities, e.g. X=5, Y=5, Z=10.
+            Each quantity applies to every underlying route in that supply chain.
+            rush lists expedited supply chains. need_by is the ISO target date.
+            Choose a unique request_key (letters, digits, - or _) for each new
+            batch and reuse it for retries.
         """
         try:
             client = get_client()
+            if allocations is not None:
+                if not allocations or not request_key:
+                    return {"success": False, "error": "Allocations and a request key are required."}
+                result = client.create_fab_batch({
+                    "project_id": project_id, "allocations": allocations,
+                    "layers": layers, "thickness": thickness, "surface_finish": surface_finish,
+                    "color": color, "priority": priority, "rush": rush or [],
+                    "request_key": request_key, "need_by": need_by,
+                })
+                return {"success": True, **result}
+            if rush or request_key or need_by:
+                return {"success": False, "error": "Provide allocations for a parallel batch."}
             result = client.create_fab_order(
                 project_id=project_id,
                 quantity=quantity,
@@ -435,6 +471,9 @@ def register_manufacturing_tools(mcp: FastMCP, local_mode: bool = True) -> None:
                 "progress": status.get("progress"),
             }
 
+            if status.get("job_type") == "fab_batch":
+                response["paths"] = status["paths"]
+                response["total_quantity"] = status["total_quantity"]
             if status.get("status") == "complete":
                 response["result"] = status.get("result", {})
                 response["message"] = f"{status.get('job_type', 'Job')} complete"
