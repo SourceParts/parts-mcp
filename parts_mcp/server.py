@@ -23,12 +23,15 @@ from parts_mcp.config import (
 from parts_mcp.prompts.templates import register_prompts
 from parts_mcp.resources.parts import register_parts_resources
 from parts_mcp.resources.suppliers import register_supplier_resources
+from parts_mcp.sentry import initialize_sentry
 from parts_mcp.tools.datasheet import register_datasheet_tools
 from parts_mcp.tools.docs import register_docs_tools
 from parts_mcp.tools.manufacturing import register_manufacturing_tools
 from parts_mcp.tools.search import register_search_tools
 from parts_mcp.tools.sourcing import register_sourcing_tools
 from parts_mcp.utils.api_client import _mcp_user_sub
+
+initialize_sentry()
 
 logger = logging.getLogger(__name__)
 
